@@ -46,10 +46,13 @@ button.s{background:#333;color:#eee;border:0;border-radius:10px;padding:12px 22p
   <div id="msg"></div>
   <div id="q"></div>
   <button id="retry" class="s" hidden>Invia adesso</button>
+  <button id="imp" class="s">📂 Carica audio ricevuti</button>
+  <input id="impf" type="file" accept="audio/*,.opus,.ogg,.oga,.m4a,.mp3,.wav,.aac,.flac,.caf" multiple hidden>
+  <div id="imphelp" style="max-width:360px;text-align:center;color:#888;font-size:.8rem;line-height:1.4">Audio di WhatsApp: tieni premuto il messaggio vocale › Inoltra/Condividi › <b>Salva in File</b>, poi «Carica audio». Più audio della stessa persona scelti insieme = una nota sola.</div>
   <div id="oldicon" hidden style="max-width:360px;text-align:center;color:#facc15;font-size:.9rem;line-height:1.4">Per registrare anche in background: elimina questa icona dalla Home, apri <b>voice2code.nerosdmf.workers.dev</b> in Safari e fai Condividi › Aggiungi a Home.</div>
   <section id="notes"></section>
   <div id="view"><pre id="vtext"></pre><div class="bar"><button id="vcopy">Copia</button><button id="vsave">Scarica</button><button id="vclose">Chiudi</button></div></div>
-  <small style="color:#555">web app v1.0.16</small>
+  <small style="color:#555">web app v1.0.20</small>
 </main>
 <script>
 const RATE = 16000, PART_SEC = 240, MAX_SEC = 3600;
@@ -185,6 +188,26 @@ function newRecorder() {
 
 $('rec').onclick = () => (recording ? stop() : start().catch(e => say('Non riesco ad avviare la registrazione: ' + e.message, 'err')));
 $('retry').onclick = flush;
+// ---------- audio ricevuti (WhatsApp, Telegram, memo...): inviati così come sono, il computer li legge e li unisce ----------
+const IMP_TYPE = n => { const x = n.split('.').pop().toLowerCase();
+  return ['ogg', 'oga', 'opus'].includes(x) ? 'audio/ogg' : x === 'wav' ? 'audio/wav' : x === 'webm' ? 'audio/webm' : 'audio/mp4'; };
+$('imp').onclick = () => { if (!KEY) { say('Apri prima il link dal programma sul computer', 'err'); return; } $('impf').click(); };
+$('impf').onchange = async () => {
+  const files = [...$('impf').files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  $('impf').value = '';
+  if (!files.length) return;
+  const big = files.find(f => f.size > 24 * 1024 * 1024);
+  if (big) { say(big.name + ' è troppo grande (massimo 24 MB per file)', 'err'); return; }
+  const id = new Date().toISOString().replace(/[:.]/g, '-') + '_' + Math.random().toString(36).slice(2, 10);
+  remember(id);
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    await qAdd({ data: await f.arrayBuffer(), type: IMP_TYPE(f.name), id, part: i + 1, last: i === files.length - 1 });
+  }
+  say(files.length > 1 ? files.length + ' audio in coda: diventeranno una nota sola' : 'Audio in coda di invio');
+  showQ(); flush();
+};
+
 window.addEventListener('online', flush);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') return flush();
